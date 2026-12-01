@@ -5,10 +5,24 @@ import type {
   ClipSelection,
   ExtensionResponse,
 } from "../../types";
-import type { PropertyDefinition } from "../../types/settings";
+import type { ClipMode, PropertyDefinition } from "../../types/settings";
 import { sanitizeFileName } from "../../utils/deeplink";
 import { normalizePropertyType, resolveProperties, type ResolvedProperty } from "../../utils/properties";
 import { getTemplateManager } from "../../utils/template-manager";
+import { extractHighlightedText } from "../../utils/highlight-wrapper";
+
+// Pick what the preview (and the saved note) should contain when there are selections
+const contentForSelections = (
+  clipMode: ClipMode,
+  selections: ClipSelection[],
+  fullContentWithHighlights: string | null,
+): string | null => {
+  if (selections.length === 0) return null;
+  if (clipMode === "selections-only" || !fullContentWithHighlights) {
+    return extractHighlightedText(selections);
+  }
+  return fullContentWithHighlights;
+};
 
 // Helper function to check if URL is restricted
 const isRestrictedUrl = (url: string): boolean => {
@@ -54,6 +68,7 @@ interface UsePageDataOptions {
   propertyDefinitions: PropertyDefinition[];
   propertiesEnabled: boolean;
   templateId?: string;
+  clipMode: ClipMode;
 }
 
 interface UsePageDataResult {
@@ -72,7 +87,7 @@ interface UsePageDataResult {
 }
 
 export function usePageData(options: UsePageDataOptions): UsePageDataResult {
-  const { propertyDefinitions, propertiesEnabled, templateId } = options;
+  const { propertyDefinitions, propertiesEnabled, templateId, clipMode } = options;
   
   const [pageData, setPageData] = useState<PageData | null>(null);
   const [selections, setSelections] = useState<ClipSelection[]>([]);
@@ -171,9 +186,13 @@ export function usePageData(options: UsePageDataOptions): UsePageDataResult {
         if (selectionsResponse.success && selectionsResponse.data) {
           setSelections(selectionsResponse.data.selections);
 
-          // Use full content with highlights if available
-          if (selectionsResponse.data.fullContentWithHighlights) {
-            setPreviewContent(selectionsResponse.data.fullContentWithHighlights);
+          const content = contentForSelections(
+            clipMode,
+            selectionsResponse.data.selections,
+            selectionsResponse.data.fullContentWithHighlights,
+          );
+          if (content !== null) {
+            setPreviewContent(content);
           }
         }
       } catch (err) {
@@ -185,7 +204,7 @@ export function usePageData(options: UsePageDataOptions): UsePageDataResult {
     }
 
     fetchPageData();
-  }, [propertyDefinitions, propertiesEnabled, templateId]);
+  }, [propertyDefinitions, propertiesEnabled, templateId, clipMode]);
 
   // Re-resolve properties when propertyDefinitions change and we have pageData
   useEffect(() => {
@@ -245,12 +264,13 @@ export function usePageData(options: UsePageDataOptions): UsePageDataResult {
           }>;
 
           if (selectionsResponse.success && selectionsResponse.data) {
-            if (selectionsResponse.data.fullContentWithHighlights) {
-              setPreviewContent(selectionsResponse.data.fullContentWithHighlights);
-            } else {
-              // Fallback to combined selections if no full content
-              const combined = selections.map((s) => s.text).join("\n\n---\n\n");
-              setPreviewContent(combined);
+            const content = contentForSelections(
+              clipMode,
+              selectionsResponse.data.selections,
+              selectionsResponse.data.fullContentWithHighlights,
+            );
+            if (content !== null) {
+              setPreviewContent(content);
             }
           }
         } catch (err) {
@@ -262,7 +282,7 @@ export function usePageData(options: UsePageDataOptions): UsePageDataResult {
     }
 
     prevSelectionsLengthRef.current = selections.length;
-  }, [selections]);
+  }, [selections, clipMode]);
 
   const clearSelections = useCallback(async () => {
     try {

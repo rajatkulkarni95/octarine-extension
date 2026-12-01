@@ -63,13 +63,26 @@ export async function loadSettings(): Promise<Settings> {
           (template) => template?.folder === LEGACY_DEFAULT_CLIP_FOLDER,
         );
 
+      // The clip mode setting used to be ignored (clips were always the full page
+      // with highlights), so any stored value was never a real choice. Move everyone
+      // to full page once, so they keep getting what they got before.
+      const needsClipModeMigration = !stored.clipModeMigrated;
+
       // Migrate old bookmarksPath from "Daily/Bookmarks" to "Bookmarks"
-      if (stored.bookmarksPath === "Daily/Bookmarks" || usesLegacyClipFolder) {
-        const migrated = {
+      if (
+        stored.bookmarksPath === "Daily/Bookmarks" ||
+        usesLegacyClipFolder ||
+        needsClipModeMigration
+      ) {
+        const migrated: Settings = {
           ...merged,
           bookmarksPath: stored.bookmarksPath === "Daily/Bookmarks"
             ? "Bookmarks"
             : merged.bookmarksPath,
+          ...(needsClipModeMigration && {
+            clipMode: "full-page-with-highlights",
+            clipModeMigrated: true,
+          }),
         };
         await saveSettings(migrated);
         return migrated;

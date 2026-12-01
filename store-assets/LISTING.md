@@ -67,6 +67,10 @@ Octarine Web Clipper has one purpose: capture user-requested web content as loca
 7. Open a Hacker News discussion such as https://news.ycombinator.com/item?id=8863, open the popup, and confirm that the Hacker News Thread template is selected and the preview shows comments as nested quotes.
 8. No login or reviewer credentials are required.
 
+## Release notes — 1.1.1
+
+- The Multi-Selection Clip Mode setting now works. Choose "Selections only" to save just your highlights, or keep the default, "Full page with highlights".
+
 ## Release notes — 1.1.0
 
 - New built-in templates for Hacker News (including hckrnws.com) and X threads. Replies are saved as nested quotes, and X clips include replies you scrolled past.

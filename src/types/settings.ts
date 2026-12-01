@@ -84,6 +84,9 @@ export interface Settings {
   // Behavior settings
   saveWithoutOpening: boolean;
   clipMode: ClipMode;
+  // Set once stored settings have been moved off the old, never-applied
+  // "selections-only" default. Missing on settings saved before the clip mode fix.
+  clipModeMigrated: boolean;
 
   // Template-specific settings (built-in and custom template IDs)
   templates: Record<string, TemplateSettings>;
@@ -99,7 +102,8 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyNotesPath: "Daily",
   themeMode: "system",
   saveWithoutOpening: false,
-  clipMode: "selections-only",
+  clipMode: "full-page-with-highlights",
+  clipModeMigrated: true,
   customTemplates: [],
   templates: {
     default: {

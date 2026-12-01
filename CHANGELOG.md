@@ -4,6 +4,12 @@ Notable user-facing changes are recorded here. This project follows [Keep a Chan
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-01
+
+### Fixed
+
+- The Multi-Selection Clip Mode setting now applies to clips. "Selections only" saves just your highlighted passages; "Full page with highlights" (the default) saves the whole page with them marked. Existing users stay on full page with highlights, which is what clips already did.
+
 ## [1.1.0] - 2026-10-22
 
 ### Added
