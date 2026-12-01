@@ -20,7 +20,7 @@ jobs:
   release:
     name: Build and attach to release
     if: github.ref_type == 'tag'
-    runs-on: ubuntu-latest
+    runs-on: tenki-standard-small-2c-4g
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
