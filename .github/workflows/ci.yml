@@ -37,25 +37,3 @@ jobs:
           path: artifacts/*.zip
           if-no-files-found: error
 
-  safari:
-    name: Build Safari app (unsigned)
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:safari
-      - name: Build Xcode project
-        run: |
-          xcodebuild \
-            -project "Octarine Web Clipper/Octarine Web Clipper.xcodeproj" \
-            -scheme "Octarine Web Clipper" \
-            -configuration Release \
-            -destination "generic/platform=macOS" \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            build

@@ -1,6 +1,7 @@
 name: Release
 
-# Push a tag like v1.1.1 to build every target and submit it to the stores.
+# Push a tag like v1.1.1 to build every target and submit Chrome and Firefox
+# to their stores. The Safari app is built and uploaded from Xcode by hand.
 # Run it by hand (Actions → Release → Run workflow, on a tag) to retry one store.
 
 on:
@@ -14,10 +15,6 @@ on:
         default: true
       firefox:
         description: Upload to Firefox Add-ons
-        type: boolean
-        default: true
-      safari:
-        description: Upload the Safari app to App Store Connect
         type: boolean
         default: true
 
@@ -35,8 +32,6 @@ jobs:
   build:
     name: Build and package
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -115,44 +110,9 @@ jobs:
             --upload-source-code octarine-web-clipper-source.zip \
             --approval-timeout 0
 
-  safari:
-    name: App Store Connect (Safari)
-    needs: build
-    if: github.event_name == 'push' || inputs.safari
-    runs-on: macos-26
-    environment: release
-    env:
-      VERSION: ${{ needs.build.outputs.version }}
-      # App Store Connect needs a higher build number for every upload. The
-      # offset keeps it above the builds uploaded by hand from Xcode.
-      BUILD_NUMBER_OFFSET: 100
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:safari
-      - name: Install signing certificates and API key
-        env:
-          CERTIFICATES_P12: ${{ secrets.APPLE_CERTIFICATES_P12 }}
-          CERTIFICATES_PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: scripts/safari/setup-signing.sh
-      - name: Archive and upload
-        run: scripts/safari/archive-and-upload.sh
-      - name: Remove signing keychain
-        if: always()
-        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
-
   github-release:
     name: GitHub release
-    needs: [build, chrome, firefox, safari]
+    needs: [build, chrome, firefox]
     if: always() && github.ref_type == 'tag' && needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
