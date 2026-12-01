@@ -1,36 +1,25 @@
 name: Release
 
-# Push a tag like v1.1.1 to build every target and submit Chrome and Firefox
-# to their stores. The Safari app is built and uploaded from Xcode by hand.
-# Run it by hand (Actions → Release → Run workflow, on a tag) to retry one store.
+# Push a tag like v1.1.1 to build the Chrome, Firefox and Safari packages and
+# attach them to a GitHub release. Upload them to each store by hand.
+# Run it by hand on a tag (Actions → Release → Run workflow) to rebuild the zips.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      chrome:
-        description: Upload to the Chrome Web Store
-        type: boolean
-        default: true
-      firefox:
-        description: Upload to Firefox Add-ons
-        type: boolean
-        default: true
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
-  contents: read
-
-env:
-  CHROME_EXTENSION_ID: iebaojnaldcgkapeacomeechlignlhci
+  contents: write
 
 jobs:
-  build:
-    name: Build and package
+  release:
+    name: Build and attach to release
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,10 +30,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Check versions match the tag
-        id: version
         env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           version=$(node -p "require('./package.json').version")
           for f in manifest.json manifests/manifest.firefox.json manifests/manifest.safari.json; do
@@ -53,83 +40,21 @@ jobs:
               echo "::error file=$f::version $v does not match package.json ($version)"; exit 1
             fi
           done
-          if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "v$version" ]; then
-            echo "::error::tag $REF_NAME does not match package.json version $version"; exit 1
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG does not match package.json version $version"; exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test:run
       - run: pnpm package
-      - uses: actions/upload-artifact@v4
-        with:
-          name: store-packages
-          path: artifacts/*.zip
-          if-no-files-found: error
-
-  chrome:
-    name: Chrome Web Store
-    needs: build
-    if: github.event_name == 'push' || inputs.chrome
-    runs-on: ubuntu-latest
-    environment: release
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: store-packages
-      - name: Upload and submit for review
-        env:
-          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
-          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
-          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
-          PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
-        run: |
-          npx --yes chrome-webstore-upload-cli@4 \
-            --source octarine-web-clipper-chromium.zip \
-            --extension-id "$CHROME_EXTENSION_ID"
-
-  firefox:
-    name: Firefox Add-ons
-    needs: build
-    if: github.event_name == 'push' || inputs.firefox
-    runs-on: ubuntu-latest
-    environment: release
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: store-packages
-      - run: unzip -q octarine-web-clipper-firefox.zip -d firefox
-      - name: Upload listed version with source code
-        env:
-          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
-          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
-        run: |
-          npx --yes web-ext@10 sign \
-            --source-dir firefox \
-            --channel listed \
-            --upload-source-code octarine-web-clipper-source.zip \
-            --approval-timeout 0
-
-  github-release:
-    name: GitHub release
-    needs: [build, chrome, firefox]
-    if: always() && github.ref_type == 'tag' && needs.build.result == 'success'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: store-packages
-      - name: Create or update draft release
+      - name: Create release or replace its zips
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          tag="$TAG"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" ./*.zip --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/*.zip --clobber
           else
-            gh release create "$tag" ./*.zip --draft --verify-tag --title "$tag" --generate-notes
+            gh release create "$TAG" artifacts/*.zip --verify-tag --title "$TAG" --generate-notes
           fi

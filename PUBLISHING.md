@@ -13,15 +13,12 @@ Store publication requires developer accounts, identity verification, signatures
 
 The extension needs `activeTab`, `scripting`, tabs, context menus, storage, and broad host access to extract user-requested pages. Do not claim narrower access in store disclosures unless the manifest and implementation have changed.
 
-## Automated builds and uploads
+## Automated builds
 
-Two GitHub Actions workflows handle builds:
+Two GitHub Actions workflows build the packages:
 
 - **CI** (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `master`. It type-checks, lints and tests the code, builds and zips all three targets, and lints the Firefox build with `web-ext`. The zips are attached to the run as an artifact.
-- **Release** (`.github/workflows/release.yml`) runs when a `v*` tag is pushed. It checks that the tag matches the version in `package.json` and all manifests, builds the packages again, then:
-  - uploads the Chromium zip to the Chrome Web Store and submits it for review,
-  - uploads the Firefox build and source archive to AMO as a new listed version,
-  - creates a draft GitHub release with the zips.
+- **Release** (`.github/workflows/release.yml`) runs when a `v*` tag is pushed. It checks that the tag matches the version in `package.json` and all manifests, runs the same checks, and attaches the Chromium, Firefox, Safari and source zips to a GitHub release for that tag.
 
 To release, bump the versions (step 1 of the checklist), merge, then:
 
@@ -30,19 +27,7 @@ git tag -s v1.2.3 -m "v1.2.3"
 git push origin v1.2.3
 ```
 
-If one store fails, fix the cause and run **Actions → Release → Run workflow** on the same tag with only that store ticked. A store that already has the version will reject a second upload.
-
-Both submissions go into review straight away. Safari isn't automated: build and upload it from Xcode as described below.
-
-### Secrets
-
-Add these to a GitHub environment named `release` (Settings → Environments). Add required reviewers to the environment if every upload should need an approval.
-
-| Secret | Where to get it |
-| --- | --- |
-| `CHROME_CLIENT_ID`, `CHROME_CLIENT_SECRET`, `CHROME_REFRESH_TOKEN` | A Google Cloud OAuth client with the Chrome Web Store API enabled. Follow https://github.com/fregante/chrome-webstore-upload-keys |
-| `CHROME_PUBLISHER_ID` | Chrome Web Store developer dashboard → Account |
-| `AMO_API_KEY`, `AMO_API_SECRET` | https://addons.mozilla.org/developers/addon/api/key/ (JWT issuer and secret) |
+Download the zips from the release and upload them to each store as described below. To rebuild the zips for a tag, run **Actions → Release → Run workflow** on that tag.
 
 ## Chrome Web Store (Chrome, Edge, Brave)
 
