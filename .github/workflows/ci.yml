@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Check and package (Chrome, Firefox)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test:run
+      - name: Build and zip all targets
+        run: pnpm package
+      - name: Lint Firefox build with web-ext
+        run: npx --yes web-ext@10 lint --source-dir dist/firefox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: octarine-web-clipper-${{ github.sha }}
+          path: artifacts/*.zip
+          if-no-files-found: error
+

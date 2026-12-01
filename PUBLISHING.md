@@ -13,6 +13,22 @@ Store publication requires developer accounts, identity verification, signatures
 
 The extension needs `activeTab`, `scripting`, tabs, context menus, storage, and broad host access to extract user-requested pages. Do not claim narrower access in store disclosures unless the manifest and implementation have changed.
 
+## Automated builds
+
+Two GitHub Actions workflows build the packages:
+
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `master`. It type-checks, lints and tests the code, builds and zips all three targets, and lints the Firefox build with `web-ext`. The zips are attached to the run as an artifact.
+- **Release** (`.github/workflows/release.yml`) runs when a `v*` tag is pushed. It checks that the tag matches the version in `package.json` and all manifests, runs the same checks, and attaches the Chromium, Firefox, Safari and source zips to a GitHub release for that tag.
+
+To release, bump the versions (step 1 of the checklist), merge, then:
+
+```sh
+git tag -s v1.2.3 -m "v1.2.3"
+git push origin v1.2.3
+```
+
+Download the zips from the release and upload them to each store as described below. To rebuild the zips for a tag, run **Actions → Release → Run workflow** on that tag.
+
 ## Chrome Web Store (Chrome, Edge, Brave)
 
 1. Enroll in the Chrome Web Store developer program and create a new item.
