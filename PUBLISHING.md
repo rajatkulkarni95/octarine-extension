@@ -13,6 +13,43 @@ Store publication requires developer accounts, identity verification, signatures
 
 The extension needs `activeTab`, `scripting`, tabs, context menus, storage, and broad host access to extract user-requested pages. Do not claim narrower access in store disclosures unless the manifest and implementation have changed.
 
+## Automated builds and uploads
+
+Two GitHub Actions workflows handle builds:
+
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `master`. It type-checks, lints and tests the code, builds and zips all three targets, lints the Firefox build with `web-ext`, and builds the Safari Xcode project without signing. The zips are attached to the run as an artifact.
+- **Release** (`.github/workflows/release.yml`) runs when a `v*` tag is pushed. It checks that the tag matches the version in `package.json` and all manifests, builds the packages again, then:
+  - uploads the Chromium zip to the Chrome Web Store and submits it for review,
+  - uploads the Firefox build and source archive to AMO as a new listed version,
+  - archives the Safari app and uploads it to App Store Connect,
+  - creates a draft GitHub release with the zips.
+
+To release, bump the versions (step 1 of the checklist), merge, then:
+
+```sh
+git tag -s v1.2.3 -m "v1.2.3"
+git push origin v1.2.3
+```
+
+If one store fails, fix the cause and run **Actions → Release → Run workflow** on the same tag with only that store ticked. A store that already has the version will reject a second upload.
+
+The Safari upload ends in App Store Connect, not in review. Pick the build there, add the release notes and submit it. Chrome and Firefox submissions go into review straight away.
+
+### Secrets
+
+Add these to a GitHub environment named `release` (Settings → Environments). Add required reviewers to the environment if every upload should need an approval.
+
+| Secret | Where to get it |
+| --- | --- |
+| `CHROME_CLIENT_ID`, `CHROME_CLIENT_SECRET`, `CHROME_REFRESH_TOKEN` | A Google Cloud OAuth client with the Chrome Web Store API enabled. Follow https://github.com/fregante/chrome-webstore-upload-keys |
+| `CHROME_PUBLISHER_ID` | Chrome Web Store developer dashboard → Account |
+| `AMO_API_KEY`, `AMO_API_SECRET` | https://addons.mozilla.org/developers/addon/api/key/ (JWT issuer and secret) |
+| `APPLE_TEAM_ID` | Apple Developer → Membership details |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | App Store Connect → Users and Access → Integrations → App Store Connect API. Create a team key with the **Admin** role so Xcode can manage provisioning profiles. `ASC_KEY_P8` is the full text of the downloaded `.p8` file. |
+| `APPLE_CERTIFICATES_P12`, `APPLE_CERTIFICATES_PASSWORD` | In Keychain Access, select your **Apple Development**, **Apple Distribution** and **3rd Party Mac Developer Installer** (Mac Installer Distribution) certificates, export them together as one `.p12` with a password, then store `base64 -i certs.p12` as the secret. |
+
+The Safari job sets the app version from `package.json` and the build number from the workflow run (`100 + run number`, then the attempt), so the Xcode project's `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` don't need editing.
+
 ## Chrome Web Store (Chrome, Edge, Brave)
 
 1. Enroll in the Chrome Web Store developer program and create a new item.

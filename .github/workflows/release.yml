@@ -1,0 +1,175 @@
+name: Release
+
+# Push a tag like v1.1.1 to build every target and submit it to the stores.
+# Run it by hand (Actions → Release → Run workflow, on a tag) to retry one store.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      chrome:
+        description: Upload to the Chrome Web Store
+        type: boolean
+        default: true
+      firefox:
+        description: Upload to Firefox Add-ons
+        type: boolean
+        default: true
+      safari:
+        description: Upload the Safari app to App Store Connect
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CHROME_EXTENSION_ID: iebaojnaldcgkapeacomeechlignlhci
+
+jobs:
+  build:
+    name: Build and package
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check versions match the tag
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          for f in manifest.json manifests/manifest.firefox.json manifests/manifest.safari.json; do
+            v=$(node -p "require('./$f').version")
+            if [ "$v" != "$version" ]; then
+              echo "::error file=$f::version $v does not match package.json ($version)"; exit 1
+            fi
+          done
+          if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "v$version" ]; then
+            echo "::error::tag $REF_NAME does not match package.json version $version"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test:run
+      - run: pnpm package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-packages
+          path: artifacts/*.zip
+          if-no-files-found: error
+
+  chrome:
+    name: Chrome Web Store
+    needs: build
+    if: github.event_name == 'push' || inputs.chrome
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-packages
+      - name: Upload and submit for review
+        env:
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+          PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+        run: |
+          npx --yes chrome-webstore-upload-cli@4 \
+            --source octarine-web-clipper-chromium.zip \
+            --extension-id "$CHROME_EXTENSION_ID"
+
+  firefox:
+    name: Firefox Add-ons
+    needs: build
+    if: github.event_name == 'push' || inputs.firefox
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-packages
+      - run: unzip -q octarine-web-clipper-firefox.zip -d firefox
+      - name: Upload listed version with source code
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: |
+          npx --yes web-ext@10 sign \
+            --source-dir firefox \
+            --channel listed \
+            --upload-source-code octarine-web-clipper-source.zip \
+            --approval-timeout 0
+
+  safari:
+    name: App Store Connect (Safari)
+    needs: build
+    if: github.event_name == 'push' || inputs.safari
+    runs-on: macos-26
+    environment: release
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      # App Store Connect needs a higher build number for every upload. The
+      # offset keeps it above the builds uploaded by hand from Xcode.
+      BUILD_NUMBER_OFFSET: 100
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:safari
+      - name: Install signing certificates and API key
+        env:
+          CERTIFICATES_P12: ${{ secrets.APPLE_CERTIFICATES_P12 }}
+          CERTIFICATES_PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: scripts/safari/setup-signing.sh
+      - name: Archive and upload
+        run: scripts/safari/archive-and-upload.sh
+      - name: Remove signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+
+  github-release:
+    name: GitHub release
+    needs: [build, chrome, firefox, safari]
+    if: always() && github.ref_type == 'tag' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-packages
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          tag="$TAG"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" ./*.zip --clobber
+          else
+            gh release create "$tag" ./*.zip --draft --verify-tag --title "$tag" --generate-notes
+          fi
