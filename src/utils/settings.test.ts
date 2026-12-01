@@ -228,6 +228,40 @@ describe('settings storage functions', () => {
     });
   });
 
+  it('moves settings saved before the clip mode fix to full page with highlights', async () => {
+    const savedBeforeFix: Partial<typeof DEFAULT_SETTINGS> = {
+      ...DEFAULT_SETTINGS,
+      clipMode: 'selections-only',
+    };
+    delete savedBeforeFix.clipModeMigrated;
+    vi.mocked(browser.storage.local.get).mockResolvedValue({
+      octarine_settings: savedBeforeFix,
+    });
+
+    const settings = await loadSettings();
+
+    expect(settings.clipMode).toBe('full-page-with-highlights');
+    expect(settings.clipModeMigrated).toBe(true);
+    expect(browser.storage.local.set).toHaveBeenCalledWith({
+      octarine_settings: settings,
+    });
+  });
+
+  it('keeps selections-only once the clip mode migration has run', async () => {
+    vi.mocked(browser.storage.local.get).mockResolvedValue({
+      octarine_settings: {
+        ...DEFAULT_SETTINGS,
+        clipMode: 'selections-only',
+        clipModeMigrated: true,
+      },
+    });
+
+    const settings = await loadSettings();
+
+    expect(settings.clipMode).toBe('selections-only');
+    expect(browser.storage.local.set).not.toHaveBeenCalled();
+  });
+
   it('preserves a custom folder from legacy base-path storage', async () => {
     vi.mocked(browser.storage.local.get).mockResolvedValue({
       octarine_basePath: 'Reading/Clips',

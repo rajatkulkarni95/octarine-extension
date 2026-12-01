@@ -105,6 +105,7 @@ export default function App() {
     propertyDefinitions: templateSettings.properties,
     propertiesEnabled: templateSettings.propertiesEnabled,
     templateId: manualTemplateId,
+    clipMode: settings.clipMode,
   });
 
   // Detect which template matched and update state
@@ -131,15 +132,20 @@ export default function App() {
       ? propertiesToMetadata(resolvedProperties)
       : undefined;
 
-    // ALWAYS use the preview content - this is what the user sees and what should be saved
-    // The preview content already has highlights marked with ==text== if there are selections
+    // ALWAYS use the preview content - this is what the user sees and what should be saved.
+    // With selections, it holds either just the selections or the full page with ==highlights==,
+    // depending on the Multi-Selection Clip Mode setting.
     const finalContent = previewContent;
+    const selectionsOnly =
+      selections.length > 0 && settings.clipMode === "selections-only";
 
     const payload: ClipPayload = {
       title: pageData.title,
       url: pageData.url,
       content: finalContent,
-      selections: selections.length > 0 ? selections : undefined,
+      // Only pass selections when the note is just the selections, so the
+      // "## Highlights" heading isn't put above a full page.
+      selections: selectionsOnly ? selections : undefined,
       clippedAt: new Date().toISOString(),
       metadata,
     };
@@ -166,6 +172,7 @@ export default function App() {
     templateSettings.propertiesEnabled,
     settings.workspaces,
     settings.saveWithoutOpening,
+    settings.clipMode,
     setError,
   ]);
 
